@@ -1,0 +1,169 @@
+emmatrusio@Emmas-MacBook-Pro-M2 Project2_CSAS3111 % /usr/local/bin/python3 /Users/
+emmatrusio/Project2_CSAS3111/Project2.py
+[MEMORY TABLE] Initialized memory table
+
+[MEMORY TABLE]
+Free: 0 - 2047
+[MEM] Allocate PID 1 -> 0 - 75
+
+[MEMORY TABLE]
+Used by PID 1: 0 - 75
+Free: 76 - 2047
+[LOAD] PID = 1 | Words = 12 | Pages = 2
+[MEM] Allocate PID 2 -> 76 - 151
+
+[MEMORY TABLE]
+Used by PID 2: 76 - 151
+Used by PID 1: 0 - 75
+Free: 152 - 2047
+[LOAD] PID = 2 | Words = 12 | Pages = 2
+[MEM] Allocate PID 3 -> 152 - 222
+
+[MEMORY TABLE]
+Used by PID 3: 152 - 222
+Used by PID 2: 76 - 151
+Used by PID 1: 0 - 75
+Free: 223 - 2047
+[LOAD] PID = 3 | Words = 7 | Pages = 2
+[MEM] Allocate PID 4 -> 223 - 291
+
+[MEMORY TABLE]
+Used by PID 4: 223 - 291
+Used by PID 3: 152 - 222
+Used by PID 2: 76 - 151
+Used by PID 1: 0 - 75
+Free: 292 - 2047
+[LOAD] PID = 4 | Words = 5 | Pages = 2
+[MEM] Allocate PID 5 -> 292 - 362
+
+[MEMORY TABLE]
+Used by PID 5: 292 - 362
+Used by PID 4: 223 - 291
+Used by PID 3: 152 - 222
+Used by PID 2: 76 - 151
+Used by PID 1: 0 - 75
+Free: 363 - 2047
+[LOAD] PID = 5 | Words = 7 | Pages = 2
+[DISPATCH] PID = 1 | PC = 0
+[FETCH] PID = `1` | PC = 0 | IR = (4, 100)
+[FETCH] PID = `1` | PC = 1 | IR = (0, 100)
+[FETCH] PID = `1` | PC = 2 | IR = (0, 100)
+[FETCH] PID = `1` | PC = 3 | IR = (0, 100)
+[FETCH] PID = `1` | PC = 4 | IR = (0, 100)
+[INT] TIMER -> OS dispatcher
+[DISPATCH] PID = 3 | PC = 0
+[FETCH] PID = `3` | PC = 0 | IR = (4, 100)
+[FETCH] PID = `3` | PC = 1 | IR = (0, 101)
+[FETCH] PID = `3` | PC = 2 | IR = (2, 101)
+[FETCH] PID = `3` | PC = 3 | IR = (11, None)
+[DISPATCH] PID = 5 | PC = 0
+[FETCH] PID = `5` | PC = 0 | IR = (4, 104)
+[INT] TIMER -> OS dispatcher
+[DISPATCH] PID = 2 | PC = 0
+[FETCH] PID = `2` | PC = 0 | IR = (4, 100)
+[FETCH] PID = `2` | PC = 1 | IR = (11, None)
+[DISPATCH] PID = 4 | PC = 0
+[FETCH] PID = `4` | PC = 0 | IR = (4, 100)
+[FETCH] PID = `4` | PC = 1 | IR = (6, 101)
+[FETCH] PID = `4` | PC = 2 | IR = (7, 102)
+[INT] TIMER -> OS dispatcher
+[DISPATCH] PID = 5 | PC = 1
+[FETCH] PID = `5` | PC = 1 | IR = (3, 105)
+[FETCH] PID = `5` | PC = 2 | IR = (1, 105)
+[FETCH] PID = `5` | PC = 3 | IR = (9, 6)
+[FETCH] PID = `5` | PC = 4 | IR = (8, 7)
+[FETCH] PID = `5` | PC = 7 | IR = (0, None)
+[INT] TRAP from pid = 5 | reason = unsupported operand type(s) for //: 'NoneType' and 'int'
+[DISPATCH] PID = 1 | PC = 5
+[FETCH] PID = `1` | PC = 5 | IR = (0, 100)
+[FETCH] PID = `1` | PC = 6 | IR = (0, 100)
+[FETCH] PID = `1` | PC = 7 | IR = (0, 100)
+[FETCH] PID = `1` | PC = 8 | IR = (0, 100)
+[FETCH] PID = `1` | PC = 9 | IR = (0, 100)
+[INT] TIMER -> OS dispatcher
+[DISPATCH] PID = 4 | PC = 3
+[FETCH] PID = `4` | PC = 3 | IR = (5, 103)
+[FETCH] PID = `4` | PC = 4 | IR = (10, 4)
+[INT] SYSCALL from pid = 4 | code = 4
+[MEM] Free PID = 1
+
+[MEMORY TABLE]
+Used by PID 5: 292 - 362
+Used by PID 4: 223 - 291
+Used by PID 3: 152 - 222
+Used by PID 2: 76 - 151
+Free: 0 - 75
+Free: 363 - 2047
+
+[MEMORY TABLE]
+Free: 0 - 75
+Used by PID 2: 76 - 151
+Used by PID 3: 152 - 222
+Used by PID 4: 223 - 291
+Used by PID 5: 292 - 362
+Free: 363 - 2047
+[MEM] Free PID = 2
+
+[MEMORY TABLE]
+Free: 0 - 75
+Free: 76 - 151
+Used by PID 3: 152 - 222
+Used by PID 4: 223 - 291
+Used by PID 5: 292 - 362
+Free: 363 - 2047
+
+[MEMORY TABLE]
+Free: 0 - 151
+Used by PID 3: 152 - 222
+Used by PID 4: 223 - 291
+Used by PID 5: 292 - 362
+Free: 363 - 2047
+[MEM] Free PID = 3
+
+[MEMORY TABLE]
+Free: 0 - 151
+Free: 152 - 222
+Used by PID 4: 223 - 291
+Used by PID 5: 292 - 362
+Free: 363 - 2047
+
+[MEMORY TABLE]
+Free: 0 - 222
+Used by PID 4: 223 - 291
+Used by PID 5: 292 - 362
+Free: 363 - 2047
+[MEM] Free PID = 4
+
+[MEMORY TABLE]
+Free: 0 - 222
+Free: 223 - 291
+Used by PID 5: 292 - 362
+Free: 363 - 2047
+
+[MEMORY TABLE]
+Free: 0 - 291
+Used by PID 5: 292 - 362
+Free: 363 - 2047
+[MEM] Free PID = 5
+
+[MEMORY TABLE]
+Free: 0 - 291
+Free: 292 - 362
+Free: 363 - 2047
+
+[MEMORY TABLE]
+Free: 0 - 2047
+
+[MEMORY TABLE]
+Free: 0 - 2047
+
+[SHUTDOWN] Simulation complete.
+L1 Cache Hits: 20, Misses: 27
+L2 Cache Hits: 6, Misses: 21
+PID 1 | State: READY | ACC = 10 | PC = 10
+PID 2 | State: BLOCKED | ACC = 1 | PC = 2
+PID 3 | State: BLOCKED | ACC = 6 | PC = 4
+PID 4 | State: TERMINATED | ACC = 3 | PC = 5
+PID 5 | State: TERMINATED | ACC = -1 | PC = 8
+Total Allocations: 0
+emmatrusio@Emmas-MacBook-Pro-M2 Project2_CSAS3111 % 
