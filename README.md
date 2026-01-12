@@ -6,71 +6,156 @@
 
 ---
 
-# Overview
-This project builds off **Project 1** by taking our basic CPU and memory systems and turning them into a working simulation of an **operating system** scheduling and handling multiple process at a time.
+## Configuration
+- `RAM_SIZE = 2048` words
+- `PAGE_SIZE = 64`  words/page
+- `L1_SIZE = 64`, `L2_SIZE = 128` (FIFO caches)
 
-It includes everything a real OS would need at a basic level:
-- CPU: Fetches and executes instructions
-- MMU: Handles caching and paging
-- Process Scheduling: Allows multiple programs to share the CPU
-- Interrupts & I/O Handling: Allows the system to multitask
+# System Overview
+This project builds off **Project 1** by taking our basic CPU and memory systems and turning them into a working simulation of an **operating system** scheduling and handling multiple processes at a time.
 
----
+The system boots a kernel that creates several sample processes (CPU-bound, I/O bound, mixed, etc). Each process gets:
+- its own page table,
+- a PCB (Program Counter, Registers, Flags, State),
+- and a spot in the ready queue.
 
-# System Breakdown
-
-### 1. CPU and Instruction Cycle
-- The CPU runs through a **fetch-decode-execute** cycle using the `step()` function.
-- It keeps track of:
-    - **PC (Program Counter)** - points to the next instruction's address to be executed
-    - **ACC (Accumulator)** - stores arithmetic results
-    - **IR (Instruction Register)** - the current instruction being executed
-    - **Flags** - 'ZF', 'CF', and 'VF' to track zero, carry and overflow conditions
-- The instruction set includes:
-    ADD, SUB, MUL, DIV, LOAD, STORE, AND, OR, JUMP, JZ, SYSCALL, IO
-- The CPU updates flags automatically after arithmetic or logical operations.  
-- If something invalid happens (like divide-by-zero or an undefined opcode), it triggers a **TRAP interrupt**, just like real hardware would.
+The **CPU** executes one instruction at a time. Memory accesses go through an **MMU** that translates virtual to physical addresses and consults the **L1** then **L2** (both FIFO caches) before going to the **RAM**. A **timer interrupt** forces preemption, so processes rotate fairly (Round Robin). **I/O** simulates blocking; an interrupt later wakes the process and returns it to **READY** state.
 
 ---
 
-### 2. Memory System
-- **RAM** acts as the main memory of the system, using a list of store words.
-- Two cache levels (**L1** and **L2**) are implemented with the `FIFOCache` class. These work on a **First-In-First-Out** replacement policy, keeping recently accessed data ready for faster access.
-- The **MMU (Memory Management Unit)** handles **virtual memory** translation. Each process gets its own **page table**, which maps virtual addresses to physical frames in RAM.
-- The **MemoryTable** and **MemoryBlock** classes handle memory allocation and freeing. If a process ends, its blocks are deallocated, and any free space is merged together again (OS memory compaction).
-    - At process creation **[MEM] Allocation** logs show the address range assigned.
-    - During runtime, **[MEMORY TABLE]** snapshots display all used and free regions in memory.
-    - When a process terminates, **[MEM] Free** logs indicate released memory, followed by an automatic merging of adjacent free blocks taken by other processes.
-This structure shows how different layers of memory (cache, RAM, virtual memory) all work together to store and retrieve data efficiently.
+### Module 1 - CPU and Instruction Cycle
+
+- **Data**
+    - **Program Counter (PC)**: Next instruction to be fetched
+    - **Registers**: General purpose integer registers (kept in PCB)
+    - **Flags**: `Z` (Zero) and `N` (Negative)
+
+- **Instruction Set**
+    - **ALU / Logic**: `ADD`, `SUB`, `MUL`, `DIV`, `AND`, `OR`, `NOP`
+    - **Memory**: `LOAD`, `STORE` -> both call `MMU.read(pid, vaddr)` / `MMU.write(pid, vaddr, value)`
+    - **Jumps**: `JMP`, `JZ` (uses flags set by `CPU._update_flags(value)`)
+    - **System**: `SYSCALL` (drops into kernel), traps on invalid op / div-zero
+
+- **Registers and Flags**
+    - Per-process state of PC, registers, and flags are stored in the PCB (`PCB.registers`, `PCB.flags`, `PCB.pc`), and loaded / saved by the dispatcher (`CPU.dispatch(next_pid)`)
+
+- **Fetch-Decode-Execute Cycle**
+    - `CPU.step()` -> fetch via `MMU.read(pid, vaddr)` -> decode via `CPU.decode(instr)` -> execute via `CPU._execute(op, args)` -> `CPU._update_flags(result)` sets `Z`/`N`; `JZ` reads `Z` to decide the branch.
+    - Control instructions update PC inside `CPU._execute(...)` (e.g. `JMP`, `JZ`).
+    - System call: `SYSCALL` triggers `CPU.raise_interrupt('SYSCALL', a, b)` -> `CPU._syscall_handler(a, b)`.
+    - Faults: Invalid opcode or divide-by-zero raise `CPU.raise_interrupt('TRAP', reason, pid)`, which invokes `CPU._trap_handler(...)`.
 
 ---
 
-### 3. Process Scheduling
-- Each process is represented by a **PCB (Process Control Block)** that holds its registers, flags, and state.
-- The **Scheduler** manages two queues:
-    - **Ready queue** for processes waiting to run
-    - **Blocked queue** for processes that are paused (usually waiting on I/O)
-- The CPU uses **round-robin scheduling** - each processruns for a short time slice (5 instructions) before the **TIMER interrupt** forces a switch.
-- This simulates how an operating systems shares CPU time fairly between programs.
-The simulation also adds **priority scheduling**, so higher priority processes can take precedence over lower ones.
+### Module 2 - Memory System: Paging, L1/L2, and Memory Allocator
+
+- **Data Path (Read)**
+    CPU.step()
+      -> MMU.read(pid, vaddr)
+        -> MMU.translate(pid, vaddr) 
+        -> L1.get(paddr) or L2.get(paddr) or RAM.read(paddr)
+        -> (on miss) L2.put(paddr, value); L1.put(paddr, value)
+        -> return value
+
+- **Data Path (Write)**
+    CPU._execute(STORE, ...)
+    -> MMU.write(pid, vaddr, value)
+        -> MMU.translate(pid, vaddr)
+        -> RAM.write(paddr, value)   
+        -> L1.put(paddr, value); L2.put(paddr, value) 
+
+- **Write Policy**
+    - The simulator uses a **write-through** model (writes go to RAM and are mirrored into L1/L2).
+
+- **Paging and Mapping**
+    - `MemoryTable.allocate(pid, words)` reserves a physical range of memory.
+    - `MMU.map_pages(pid, words)` creates per-process page table entries (`PageTableEntry`).
+    - The loader writes code / data into RAM via `MMU.write(pid, vaddr, value)`.
+
+- **Caches**
+    - Both caches are FIFO:
+        - `FIFOCache.get(addr)` -> returns value or `None`
+        - `FIFOCache.put(addr, value)` -> may evict the oldest entry
+
+- **Allocator / Memory Table**
+    - `MemoryTable.allocate(pid, words)`
+    - `MemoryTable.deallocate(pid)`
+    - `MemoryTable.print_status()` -> Shows freed and filled ranges of memory
 
 ---
 
-### 4. Interrupt Handling
-- The CPU uses an **Interrupt Vector Table (IVT)** to handle different types of interrupts:
-    - `TIMER` – time slice expired  
-    - `IO` – input/output operation completed  
-    - `SYSCALL` – process finished or requested OS service  
-    - `TRAP` – error or invalid operation  
-- Each interrupt calls a specific handler that decides what to do (switch process, terminate, or continue).
-- For example, when the timer goes off, the CPU saves the current process, marks it as READY, and picks the next one from the queue.
+### Module 3 - Scheduling (Round Robin)
+
+This simulator implements **Round-Robin** scheduling.
+
+- **Ready / Blocked Queues**
+    -  `Scheduler.add_ready(pid)` -> Enqueue PID at tail of FIFO ready queue.
+    - `Scheduler.pop_next()` -> Dequeue PID from head.
+    - `Scheduler.add_blocked(pid)` / `Scheduler.unblock(pid)` -> Move PIDs between blocked and ready.
+
+- **Dispatch and Context Switches**
+    - `CPU.dispatch(next_pid)`
+        - If a process was running, move it back to READY (unless it is blocked / terminated).
+        - Set `CPU.current = next_pid`
+        - Mark its PCB state to `RUNNING` and print `[DISPATCH] PID = ... | PC = ...`
+
+- **Timer Driven Rotation of Process (RR)**
+    - The timer interrupt calls `CPU._timer_handler(...)` which:
+        - Moves the current process back to READY (if still runnable)
+        - Calls `Scheduler.pop_next()` and `CPU.dispatch(next_pid)`.
 
 ---
 
-### 5. I/O and Multithreading
-- I/O is simulated using the **threading, time, and random** libraries in Python.
-- When a process executes an `IO` instruction, it’s marked as **BLOCKED**, and a separate thread starts a **random sleep** (between 0.05 and 0.1 seconds).  
-- When that sleep finishes, the system raises an `IO` interrupt to mark the process as ready again.  
+### Module 4 - Interrupts and Dispatcher
+
+- **IVT (Interrupt Vector Table)**
+    - `CPU.IVT = { 'TIMER': CPU._timer_handler, 'IO': CPU._io_handler, 'SYSCALL': CPU._syscall_handler, 'TRAP': CPU._trap_handler }`
+
+- **Raising / Handling Interrupts**
+    - Any subsystem (including the CPU itself) can call:
+        - `CPU.raise_interrupt('TIMER')`
+        - `CPU.raise_interrupt('IO', pid)`
+        - `CPU.raise_interrupt('SYSCALL', code, arg)`
+        - `CPU.raise_interrupt('TRAP', reason, pid)`
+    - CPU swaps to kernel mode, calls the handler from the IVT, updates PCB states / queues, then invokes the dispatcher when needed.
+    - `_timer_handler` performs **preemption**: it re-queues the current PID (if runnable) and then calls `Scheduler.pop_next()` -> `CPU.dispatch(...)`.
+
+- **I/O Path**
+    - When an instruction simulates I/O, the process is blocked:
+        - `Scheduler.add_blocked(pid)`
+        - Later, an event completes I/O:
+            `CPU._io_handler(pid)` -> `Scheduler.unblock(pid)` -> then possibly `CPU.dispatch(next_pid)` 
+
+---
+
+### Module 5 - Multiprogramming / Process Lifecycle
+
+- **PCB Structure**
+    - `PCB(pid, pc, registers, flags, page_table, state, ...)`
+        - `PCB.pc`, `PCB.registers`, `PCB.flags`
+        - `PCB.page_table` (used by `MMU.translate(pid, vaddr)`)
+        - Five State Process Model
+            - `PCB.state` = `{NEW, READY, RUNNING, BLOCKED, TERMINATED}`
+
+- **Process Creation and Loading**
+    - `Kernel.create_process(program, priority=...)`
+        - `MemoryTable.allocate(pid, words)`
+        - `MMU.map_pages(pid, words)`
+        - Load words via `MMU.write(pid, vaddr, value)`
+        - `Scheduler.add_ready(pid)`
+
+- **Main Loop**
+    - `Kernel.run(max_steps=...)`
+        - `Scheduler.pop_next()` -> `CPU.dispatch(pid)`
+        - Repeatedly call `CPU.step()` (and handle interrupts) until all processes terminate or step maximum is reached.
+        - On termination, `MemoryTable.deallocate(pid)` frees the process’s physical range and returns pages to the free list.
+
+---
+
+### Notes
+- Caches are functional FIFO.
+- SYSCALLs are minimal by design (clear entry and exit to kernel)
+- Concurrency is preemptive via RR; address spaces are isolated per process via page tables.
 
 ---
 
@@ -88,14 +173,57 @@ The simulation runs **five sample processes**, each showing a different type of 
 ---
 
 ## Output Logs
-- Expected output logs show:
-    - Which process was running  
-    - Which instruction was fetched  
-    - Which interrupts occurred  
-    - Cache performance (hits and misses)  
-    - Final register and state values  
 
----
+During a normal run you should see logs in this order and style:
+
+- **Memory table initialization & per-PID allocation/load**
+  - Initialization and full free range:
+    - `[MEMORY TABLE] Initialized memory table`
+    - `Free: 0 - 2047`
+  - Per-PID allocations and program loads (ranges and page counts):
+    - `[MEM] Allocate PID 1 -> 0 - 75`
+    - `[LOAD] PID = 1 | Words = 12 | Pages = 2`
+    - … repeated for PIDs 2–5 with their ranges and pages.
+
+- **Dispatcher Activity (Round-Robin)**
+  - Context switches clearly labeled:
+    - `[DISPATCH] PID = 1 | PC = 0`
+    - `[DISPATCH] PID = 3 | PC = 0`
+    - `[DISPATCH] PID = 5 | PC = 0`
+    - … etc.
+
+- **Instruction Fetch Trace**
+  - Each fetched instruction includes PID, PC, and decoded IR tuple:
+    - `[FETCH] PID = \`1\` | PC = 0 | IR = (4, 100)`
+    - `[FETCH] PID = \`4\` | PC = 2 | IR = (7, 102)`
+    - … etc.
+
+- **Interrupts**
+  - **Timer Preemption** driving RR rotation:
+    - `[INT] TIMER -> OS dispatcher`
+  - **Syscalls**:
+    - `[INT] SYSCALL from pid = 4 | code = 4`
+  - **Traps / Faults** (with reason):
+    - `[INT] TRAP from pid = 5 | reason = unsupported operand type(s) for //: 'NoneType' and 'int'`
+
+- **Process Teardown & Memory Reclamation**
+  - Per-PID frees followed by updated memory table snapshots:
+    - `[MEM] Free PID = 1`
+    - `[MEMORY TABLE]` … (shows “Used by PID …” / “Free …” ranges)
+    - … repeated as PIDs 2–5 are freed until the table returns to `Free: 0 - 2047`.
+
+- **Shutdown Summary & Stats**
+  - Terminal banner, cache statistics, and final per-PID state lines:
+    - `[SHUTDOWN] Simulation complete.`
+    - `L1 Cache Hits: 20, Misses: 27`
+    - `L2 Cache Hits: 6, Misses: 21`
+    - `PID 1 | State: READY | ACC = 10 | PC = 10`
+    - `PID 2 | State: BLOCKED | ACC = 1 | PC = 2`
+    - `PID 3 | State: BLOCKED | ACC = 6 | PC = 4`
+    - `PID 4 | State: TERMINATED | ACC = 3 | PC = 5`
+    - `PID 5 | State: TERMINATED | ACC = -1 | PC = 8`
+    - `Total Allocations: 0`
+
 
 # How to Run - From Working Directory
 ```bash
